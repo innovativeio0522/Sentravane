@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Sentravane.Shared.Models;
 
 namespace Sentravane.Server.Web.Data.Entities;
 
@@ -23,6 +24,8 @@ public class Tenant
     public DateTime? LicenseExpiresAtUtc { get; set; }
 
     public string? WebhookUrl { get; set; }
+
+    public SiemFormat WebhookFormat { get; set; } = SiemFormat.GenericJson;
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 

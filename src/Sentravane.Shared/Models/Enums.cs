@@ -32,3 +32,11 @@ public enum UsbPolicyAction
     ReadOnly = 3
 }
 
+public enum SiemFormat
+{
+    GenericJson = 0,
+    SplunkHec = 1,
+    MicrosoftSentinel = 2,
+    ElasticCommonSchema = 3
+}
+

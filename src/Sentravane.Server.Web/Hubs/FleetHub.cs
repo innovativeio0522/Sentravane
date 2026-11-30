@@ -145,7 +145,8 @@ public class FleetHub(
         var webhookUrl = tenant?.WebhookUrl;
         if (!string.IsNullOrWhiteSpace(webhookUrl))
         {
-            _ = webhookDispatcher.BroadcastIncidentAsync(webhookUrl, snapshot);
+            var format = tenant?.WebhookFormat ?? SiemFormat.GenericJson;
+            _ = webhookDispatcher.BroadcastIncidentAsync(webhookUrl, snapshot, format);
         }
     }
 

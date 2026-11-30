@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Sentravane.Server.Web.Data;
 using Sentravane.Server.Web.Data.Entities;
 using Sentravane.Server.Web.Services;
+using Sentravane.Shared.Models;
 
 namespace Sentravane.Server.Web.Controllers;
 
@@ -32,6 +33,8 @@ public class SuperAdminController(
                 t.IsActive,
                 t.LicenseExpiresAtUtc,
                 t.WebhookUrl,
+                t.WebhookFormat,
+                WebhookFormatName = t.WebhookFormat.ToString(),
                 t.CreatedAtUtc
             })
             .ToListAsync();
@@ -61,7 +64,8 @@ public class SuperAdminController(
             UsedSeats = 0,
             IsActive = true,
             LicenseExpiresAtUtc = dto.LicenseDays > 0 ? DateTime.UtcNow.AddDays(dto.LicenseDays) : null,
-            WebhookUrl = string.IsNullOrWhiteSpace(dto.WebhookUrl) ? null : dto.WebhookUrl.Trim()
+            WebhookUrl = string.IsNullOrWhiteSpace(dto.WebhookUrl) ? null : dto.WebhookUrl.Trim(),
+            WebhookFormat = dto.WebhookFormat
         };
 
         dbContext.Tenants.Add(tenant);
@@ -163,13 +167,20 @@ public class SuperAdminController(
         if (tenant == null) return NotFound(new { message = "Organization not found." });
 
         tenant.WebhookUrl = string.IsNullOrWhiteSpace(dto.WebhookUrl) ? null : dto.WebhookUrl.Trim();
+        if (dto.WebhookFormat.HasValue)
+        {
+            tenant.WebhookFormat = dto.WebhookFormat.Value;
+        }
+
         await dbContext.SaveChangesAsync();
 
         return Ok(new
         {
             message = "Webhook configuration updated successfully.",
             tenant.Id,
-            tenant.WebhookUrl
+            tenant.WebhookUrl,
+            tenant.WebhookFormat,
+            WebhookFormatName = tenant.WebhookFormat.ToString()
         });
     }
 }
@@ -181,8 +192,9 @@ public record CreateTenantRequestDto(
     int LicenseDays = 365,
     string? AdminEmail = null,
     string? AdminPassword = null,
-    string? WebhookUrl = null);
+    string? WebhookUrl = null,
+    SiemFormat WebhookFormat = SiemFormat.GenericJson);
 
 public record UpdateLicenseDto(int MaxSeats, int? ExtendDays);
 
-public record UpdateWebhookDto(string? WebhookUrl);
+public record UpdateWebhookDto(string? WebhookUrl, SiemFormat? WebhookFormat = null);
