@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -39,6 +40,9 @@ public class TestServerFixture : WebApplicationFactory<Program>
             {
                 options.UseSqlite($"Data Source={_dbPath}");
             });
+
+            // Keep DataProtection keys in memory during tests so tests never write to %LOCALAPPDATA%
+            services.AddSingleton<IDataProtectionProvider, EphemeralDataProtectionProvider>();
         });
     }
 
@@ -340,5 +344,24 @@ public class ServerIntegrationTests : IClassFixture<TestServerFixture>
         var manifest = await resp.Content.ReadFromJsonAsync<SensorVersionManifest>();
         Assert.NotNull(manifest);
         Assert.False(string.IsNullOrWhiteSpace(manifest.LatestVersion));
+    }
+
+    [Fact]
+    public async Task LegacyTenantEndpoints_AreRemovedAndInaccessible()
+    {
+        var anonymousClient = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        var currentResp = await anonymousClient.GetAsync("/api/v1/tenant/current");
+        Assert.Equal(HttpStatusCode.NotFound, currentResp.StatusCode);
+
+        var registerResp = await anonymousClient.PostAsJsonAsync("/api/v1/tenant/register", new
+        {
+            name = "Rogue Corp",
+            maxSeats = 999
+        });
+        Assert.Equal(HttpStatusCode.NotFound, registerResp.StatusCode);
     }
 }
