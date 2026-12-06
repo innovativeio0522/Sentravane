@@ -8,6 +8,8 @@
 *.crt
 *.pfx
 secrets/
+appsettings.*.local.json
+docker-compose.override.yml
 
 # Operating System files
 .DS_Store
@@ -42,11 +44,23 @@ pnpm-debug.log*
 logs/
 *.sqlite
 *.sqlite3
+*.sqlite-wal
+*.sqlite-shm
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 
-# .NET / C# Build Artifacts
+# .NET / C# Build & Test Artifacts
 [Bb]in/
 [Oo]bj/
+publish/
+TestResults/
+*.trx
+*.coverage
+coverage.cobertura.xml
+*.nupkg
+*.snupkg
 *.user
 *.userosscache
 *.sln.docstates
@@ -58,6 +72,12 @@ logs/
 *.pdb
 *.dll
 *.exe
+
+# Forensic Dumps & Installer Packages
+*.dmp
+*.msi
+*.wixobj
+*.wixpdb
 
 # Graphify & agent output
 graphify-out/
