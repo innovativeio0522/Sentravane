@@ -353,8 +353,12 @@
         let currentUser = null;
         let requiresBootstrap = false;
 
-        // Init SignalR Connection
+        // Init SignalR Connection (only after user authentication succeeds)
         function initSignalR() {
+            if (connection) {
+                return;
+            }
+
             connection = new signalR.HubConnectionBuilder()
                 .withUrl(`${API_BASE}/hubs/fleet`)
                 .withAutomaticReconnect([0, 2000, 5000, 10000])
@@ -455,6 +459,8 @@
                     document.getElementById('userRoleBadge').innerText = data.role;
                     document.getElementById('userEmailSpan').innerText = data.email;
 
+                    initSignalR();
+
                     if (data.role === 'SuperAdmin') {
                         document.getElementById('tabBtnSuperadmin').classList.remove('hidden');
                         switchTab('superadmin');
@@ -462,6 +468,10 @@
                         switchTab('endpoints');
                     }
                 } else {
+                    if (connection) {
+                        connection.stop();
+                        connection = null;
+                    }
                     document.getElementById('authActionButton').innerText = "Sign In";
                     document.getElementById('userInfoBadge').classList.add('hidden');
                     document.getElementById('tabBtnSuperadmin').classList.add('hidden');
@@ -813,10 +823,7 @@
 
         // Initialize on load
         window.addEventListener('DOMContentLoaded', () => {
-            initSignalR();
             checkAuthStatus();
-            fetchEndpoints();
-            fetchIncidents();
         });
     </script>
 </body>

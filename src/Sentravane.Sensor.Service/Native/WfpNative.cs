@@ -12,8 +12,27 @@ public static class WfpNative
     public const uint FWP_ACTION_BLOCK = 0x00000001;
     public const uint FWP_ACTION_PERMIT = 0x00000002;
 
+    // FWP_DATA_TYPE (fwptypes.h)
+    public const uint FWP_EMPTY = 0;
+    public const uint FWP_UINT8 = 1;
+    public const uint FWP_UINT16 = 2;
+    public const uint FWP_UINT32 = 3;
+    public const uint FWP_UINT64 = 4;
+    public const uint FWP_BYTE_BLOB_TYPE = 12;
+    public const uint FWP_V4_ADDR_MASK = 256;
+    public const uint FWP_V6_ADDR_MASK = 257;
+
+    // FWP_MATCH_TYPE (fwptypes.h)
+    public const uint FWP_MATCH_EQUAL = 0;
+
+    // Layer GUIDs
     public static readonly Guid FWPM_LAYER_ALE_AUTH_CONNECT_V4 = new("c38d57d1-05a7-4c33-904f-7fbab093c603");
     public static readonly Guid FWPM_LAYER_ALE_AUTH_CONNECT_V6 = new("4a72393b-319f-44bc-84c3-ba54dcb3b6b4");
+
+    // Condition GUIDs (fwpmu.h)
+    public static readonly Guid FWPM_CONDITION_IP_REMOTE_ADDRESS = new("b235ae9a-1d64-49b8-a44c-5ff3d9095045");
+    public static readonly Guid FWPM_CONDITION_IP_REMOTE_PORT = new("c35a604d-d22b-4e1a-91b4-68f674ee674b");
+    public static readonly Guid FWPM_CONDITION_ALE_APP_ID = new("d78e1e87-8644-4ea5-9437-d809ecefc971");
 
     [StructLayout(LayoutKind.Sequential)]
     public struct FWPM_SESSION0
@@ -56,6 +75,14 @@ public static class WfpNative
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    public struct FWPM_FILTER_CONDITION0
+    {
+        public Guid fieldKey;
+        public uint matchType;
+        public FWP_VALUE0 conditionValue;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     public struct FWPM_ACTION0
     {
         public uint type;
@@ -66,7 +93,7 @@ public static class WfpNative
     public struct FWP_VALUE0
     {
         public uint type;
-        public ulong value;
+        public UIntPtr value;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -74,6 +101,21 @@ public static class WfpNative
     {
         public uint size;
         public IntPtr data;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FWP_V4_ADDR_AND_MASK
+    {
+        public uint addr;
+        public uint mask;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FWP_V6_ADDR_AND_MASK
+    {
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 16)]
+        public byte[] addr;
+        public byte prefixLength;
     }
 
     [DllImport("fwpuclnt.dll", EntryPoint = "FwpmEngineOpen0", ExactSpelling = true)]
@@ -96,5 +138,12 @@ public static class WfpNative
 
     [DllImport("fwpuclnt.dll", EntryPoint = "FwpmFilterDeleteById0", ExactSpelling = true)]
     public static extern uint FwpmFilterDeleteById0(IntPtr engineHandle, ulong id);
-}
 
+    [DllImport("fwpuclnt.dll", EntryPoint = "FwpmGetAppIdFromFileName0", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    public static extern uint FwpmGetAppIdFromFileName0(
+        [MarshalAs(UnmanagedType.LPWStr)] string fileName,
+        out IntPtr appId);
+
+    [DllImport("fwpuclnt.dll", EntryPoint = "FwpmFreeMemory0", ExactSpelling = true)]
+    public static extern void FwpmFreeMemory0(ref IntPtr p);
+}

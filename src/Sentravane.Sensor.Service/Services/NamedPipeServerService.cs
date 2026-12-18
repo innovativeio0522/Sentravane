@@ -124,7 +124,8 @@ public class NamedPipeServerService : INamedPipeServerService, IDisposable
                 {
                     EndpointId = _fleetClient.EndpointId,
                     CanariesArmed = _canaryManager.RegisteredPaths.Count,
-                    Status = "Running",
+                    IsQuarantined = _containmentService.IsQuarantined,
+                    Status = _containmentService.IsQuarantined ? "Quarantined" : "Running",
                     TimestampUtc = DateTime.UtcNow
                 })
             },

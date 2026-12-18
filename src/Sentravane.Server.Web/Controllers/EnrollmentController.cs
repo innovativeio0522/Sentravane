@@ -83,6 +83,8 @@ public class EnrollmentController(
             ? $"{Request.Scheme}://{Request.Host}/hubs/fleet" 
             : "http://localhost:5000/hubs/fleet";
 
+        var tenantPolicy = await dbContext.Policies.FirstOrDefaultAsync(p => p.TenantId == tenant.Id);
+
         var response = new EnrollmentResponse
         {
             EndpointId = endpointId,
@@ -90,11 +92,7 @@ public class EnrollmentController(
             AgentSecret = agentSecret,
             WebSocketUrl = wsUrl,
             HeartbeatIntervalSeconds = 30,
-            Policies = new EndpointPolicy
-            {
-                UsbEnforcementEnabled = true,
-                OverrideTimeoutSeconds = 20
-            }
+            Policies = PolicyController.ToEndpointPolicy(tenantPolicy)
         };
 
         return Ok(response);

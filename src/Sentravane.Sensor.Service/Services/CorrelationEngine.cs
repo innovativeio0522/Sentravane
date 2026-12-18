@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Sentravane.Sensor.Service.Native;
 using Sentravane.Shared.Models;
@@ -12,6 +13,10 @@ namespace Sentravane.Sensor.Service.Services;
 
 public interface ICorrelationEngine
 {
+    bool CanaryTripwiresEnabled { get; }
+    bool WfpQuarantineEnabled { get; }
+    bool CaptureMinidumpOnIncident { get; }
+    void ApplyPolicy(EndpointPolicy policy);
     void Start();
     void Stop();
     event EventHandler<ForensicSnapshotPayload>? IncidentDetected;
@@ -28,6 +33,10 @@ public class CorrelationEngine : ICorrelationEngine, IDisposable
     private readonly IForensicDumpService _dumpService;
     private readonly ConcurrentDictionary<string, DateTime> _recentAlerts = new(StringComparer.OrdinalIgnoreCase);
 
+    public bool CanaryTripwiresEnabled { get; private set; } = true;
+    public bool WfpQuarantineEnabled { get; private set; } = true;
+    public bool CaptureMinidumpOnIncident { get; private set; } = true;
+
     public event EventHandler<ForensicSnapshotPayload>? IncidentDetected;
 
     public CorrelationEngine(
@@ -37,7 +46,8 @@ public class CorrelationEngine : ICorrelationEngine, IDisposable
         IContainmentService containmentService,
         ILocalStoreService localStore,
         IRapidEncryptionDetector rapidEncryptionDetector,
-        IForensicDumpService dumpService)
+        IForensicDumpService dumpService,
+        IConfiguration? config = null)
     {
         _logger = logger;
         _canaryManager = canaryManager;
@@ -46,6 +56,32 @@ public class CorrelationEngine : ICorrelationEngine, IDisposable
         _localStore = localStore;
         _rapidEncryptionDetector = rapidEncryptionDetector;
         _dumpService = dumpService;
+
+        if (config != null)
+        {
+            if (bool.TryParse(config["Sentravane:EnableCanaryTripwires"], out bool enableCanary))
+                CanaryTripwiresEnabled = enableCanary;
+            if (bool.TryParse(config["Sentravane:EnableWfpQuarantine"], out bool enableWfp))
+                WfpQuarantineEnabled = enableWfp;
+            if (bool.TryParse(config["Sentravane:EnableForensicDump"], out bool enableDump))
+                CaptureMinidumpOnIncident = enableDump;
+        }
+    }
+
+    public void ApplyPolicy(EndpointPolicy policy)
+    {
+        CanaryTripwiresEnabled = policy.CanaryTripwiresEnabled;
+        WfpQuarantineEnabled = policy.WfpQuarantineEnabled;
+        CaptureMinidumpOnIncident = policy.CaptureMinidumpOnIncident;
+        _rapidEncryptionDetector.UpdateThresholds(policy.RapidBurstThresholdCount, policy.RapidBurstWindowSeconds);
+
+        _logger.LogInformation(
+            "Applied EndpointPolicy: Canaries={Canaries}, WFP={Wfp}, Minidump={Dump}, Burst={Count}/{Window}s",
+            CanaryTripwiresEnabled,
+            WfpQuarantineEnabled,
+            CaptureMinidumpOnIncident,
+            policy.RapidBurstThresholdCount,
+            policy.RapidBurstWindowSeconds);
     }
 
     public void Start()
@@ -72,7 +108,10 @@ public class CorrelationEngine : ICorrelationEngine, IDisposable
 
         if (_canaryManager.IsCanaryPath(e.FilePath))
         {
-            HandleCanaryTouch(e.ProcessId, e.ProcessName, e.FilePath, e.Operation);
+            if (CanaryTripwiresEnabled)
+            {
+                HandleCanaryTouch(e.ProcessId, e.ProcessName, e.FilePath, e.Operation);
+            }
         }
         else if (e.Operation.Contains("Write") || e.Operation.Contains("SetInfo") || e.Operation.Contains("Rename"))
         {
@@ -124,13 +163,19 @@ public class CorrelationEngine : ICorrelationEngine, IDisposable
         // 1. Atomic containment: Suspend process tree immediately
         var containmentResult = _containmentService.SuspendProcessTree(pid, logMessage);
 
-        // 2. Dynamic network isolation
-        _containmentService.IsolateEndpointNetwork();
+        // 2. Dynamic network isolation (honoring active EndpointPolicy)
+        bool wfpApplied = false;
+        if (WfpQuarantineEnabled)
+        {
+            wfpApplied = _containmentService.IsolateEndpointNetwork();
+        }
 
         var incidentId = Guid.NewGuid().ToString("N");
 
-        // 3. Capture process memory dump
-        string? dumpPath = _dumpService.GenerateProcessMinidump(pid, incidentId);
+        // 3. Capture process memory dump (honoring active EndpointPolicy)
+        string? dumpPath = CaptureMinidumpOnIncident
+            ? _dumpService.GenerateProcessMinidump(pid, incidentId)
+            : null;
 
         // 4. Capture process metadata
         string processPath = "Unknown";
@@ -173,7 +218,9 @@ public class CorrelationEngine : ICorrelationEngine, IDisposable
         var actions = new List<string>
         {
             $"NtSuspendProcess on {containmentResult.SuspendedPids.Count} processes",
-            "WFP Ephemeral Network Quarantine applied"
+            WfpQuarantineEnabled
+                ? (wfpApplied ? "WFP Ephemeral Network Quarantine applied" : "WFP Ephemeral Network Quarantine failed")
+                : "WFP Network Quarantine skipped by policy"
         };
         if (!string.IsNullOrEmpty(dumpPath))
         {

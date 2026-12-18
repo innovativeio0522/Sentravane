@@ -50,7 +50,8 @@ if (-not (Test-Path $InstallDir)) {
 }
 
 # 4. Publish Sensor Binary
-$SensorProjectPath = Join-Path $PSScriptRoot "src\Sentravane.Sensor.Service\Sentravane.Sensor.Service.csproj"
+$RepoRoot = Split-Path $PSScriptRoot -Parent
+$SensorProjectPath = Join-Path $RepoRoot "src\Sentravane.Sensor.Service\Sentravane.Sensor.Service.csproj"
 Write-Host "[*] Publishing Sentravane Sensor binary to $InstallDir..." -ForegroundColor Cyan
 
 dotnet publish $SensorProjectPath -c Release -r win-x64 --self-contained false -o $InstallDir --nologo
@@ -60,7 +61,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # 5. Publish CLI utility to same directory
-$CliProjectPath = Join-Path $PSScriptRoot "src\Sentravane.Cli\Sentravane.Cli.csproj"
+$CliProjectPath = Join-Path $RepoRoot "src\Sentravane.Cli\Sentravane.Cli.csproj"
 Write-Host "[*] Publishing Sentravane CLI utility to $InstallDir..." -ForegroundColor Cyan
 dotnet publish $CliProjectPath -c Release -r win-x64 --self-contained false -o $InstallDir --nologo
 

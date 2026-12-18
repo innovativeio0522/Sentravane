@@ -29,6 +29,7 @@ public class FleetSignalRClient : IFleetSignalRClient, IAsyncDisposable
     private readonly IContainmentService _containmentService;
     private readonly ILocalStoreService _localStore;
     private readonly IRapidEncryptionDetector _rapidDetector;
+    private readonly ICanaryManager? _canaryManager;
     private HubConnection? _hubConnection;
     private string _endpointId = string.Empty;
     private string _agentSecret = string.Empty;
@@ -43,7 +44,8 @@ public class FleetSignalRClient : IFleetSignalRClient, IAsyncDisposable
         ICorrelationEngine correlationEngine,
         IContainmentService containmentService,
         ILocalStoreService localStore,
-        IRapidEncryptionDetector rapidDetector)
+        IRapidEncryptionDetector rapidDetector,
+        ICanaryManager? canaryManager = null)
     {
         _logger = logger;
         _config = config;
@@ -51,6 +53,7 @@ public class FleetSignalRClient : IFleetSignalRClient, IAsyncDisposable
         _containmentService = containmentService;
         _localStore = localStore;
         _rapidDetector = rapidDetector;
+        _canaryManager = canaryManager;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -92,14 +95,15 @@ public class FleetSignalRClient : IFleetSignalRClient, IAsyncDisposable
 
         _hubConnection.On<EndpointPolicy>("UpdatePolicy", policy =>
         {
-            _logger.LogInformation("Received dynamic Policy update from Fleet Hub: BurstThreshold={Threshold}, BurstWindow={Window}s",
-                policy.RapidBurstThresholdCount, policy.RapidBurstWindowSeconds);
+            _logger.LogInformation(
+                "Received dynamic Policy update from Fleet Hub: Canaries={Canaries}, WFP={Wfp}, Minidump={Dump}, BurstThreshold={Threshold}, BurstWindow={Window}s",
+                policy.CanaryTripwiresEnabled,
+                policy.WfpQuarantineEnabled,
+                policy.CaptureMinidumpOnIncident,
+                policy.RapidBurstThresholdCount,
+                policy.RapidBurstWindowSeconds);
 
-            if (_rapidDetector is RapidEncryptionDetector detector)
-            {
-                detector.ThresholdModificationCount = policy.RapidBurstThresholdCount;
-                detector.WindowDuration = TimeSpan.FromSeconds(policy.RapidBurstWindowSeconds);
-            }
+            _correlationEngine.ApplyPolicy(policy);
         });
 
         _correlationEngine.IncidentDetected += async (_, snapshot) =>
@@ -128,9 +132,9 @@ public class FleetSignalRClient : IFleetSignalRClient, IAsyncDisposable
             {
                 EndpointId = _endpointId,
                 TimestampUtc = DateTime.UtcNow,
-                ContainmentStatus = ContainmentStatus.Normal,
+                ContainmentStatus = _containmentService.IsQuarantined ? ContainmentStatus.Quarantined : ContainmentStatus.Normal,
                 CanaryTripwiresIntact = true,
-                ActiveCanariesMonitored = 4
+                ActiveCanariesMonitored = _canaryManager?.RegisteredPaths.Count ?? 0
             };
             await _hubConnection.InvokeAsync("SendHeartbeat", heartbeat, cancellationToken);
 
@@ -215,6 +219,10 @@ public class FleetSignalRClient : IFleetSignalRClient, IAsyncDisposable
                     if (!string.IsNullOrEmpty(_agentSecret))
                     {
                         SaveProtectedSecret(secretPath, _agentSecret);
+                    }
+                    if (enrolled.Policies != null)
+                    {
+                        _correlationEngine.ApplyPolicy(enrolled.Policies);
                     }
                     _logger.LogInformation("Endpoint successfully enrolled with ID {Id}", _endpointId);
                     return;

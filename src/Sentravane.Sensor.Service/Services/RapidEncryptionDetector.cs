@@ -9,6 +9,7 @@ namespace Sentravane.Sensor.Service.Services;
 public interface IRapidEncryptionDetector
 {
     void RecordFileModification(int pid, string processName, string filePath);
+    void UpdateThresholds(int thresholdCount, int windowSeconds);
     event EventHandler<RapidEncryptionAlert>? EncryptionAnomalyDetected;
 }
 
@@ -40,13 +41,25 @@ public class RapidEncryptionDetector : IRapidEncryptionDetector
         }
     }
 
+    public void UpdateThresholds(int thresholdCount, int windowSeconds)
+    {
+        if (thresholdCount > 0)
+        {
+            ThresholdModificationCount = thresholdCount;
+        }
+        if (windowSeconds > 0)
+        {
+            WindowDuration = TimeSpan.FromSeconds(windowSeconds);
+        }
+    }
+
     public void RecordFileModification(int pid, string processName, string filePath)
     {
         // Ignore low PID system tasks
         if (pid <= 4) return;
 
-        var tracker = _processTrackers.GetOrAdd(pid, _ => new SlidingWindowTracker(WindowDuration));
-        int count = tracker.AddEvent(filePath, out var sampleFiles);
+        var tracker = _processTrackers.GetOrAdd(pid, _ => new SlidingWindowTracker());
+        int count = tracker.AddEvent(filePath, WindowDuration, out var sampleFiles);
 
         if (count >= ThresholdModificationCount)
         {
@@ -62,24 +75,18 @@ public class RapidEncryptionDetector : IRapidEncryptionDetector
 
     private class SlidingWindowTracker
     {
-        private readonly TimeSpan _window;
         private readonly Queue<(DateTime Timestamp, string FilePath)> _history = new();
         private readonly object _lock = new();
         private bool _alerted = false;
 
-        public SlidingWindowTracker(TimeSpan window)
-        {
-            _window = window;
-        }
-
-        public int AddEvent(string filePath, out List<string> sampleFiles)
+        public int AddEvent(string filePath, TimeSpan window, out List<string> sampleFiles)
         {
             lock (_lock)
             {
                 var now = DateTime.UtcNow;
                 _history.Enqueue((now, filePath));
 
-                var cutoff = now - _window;
+                var cutoff = now - window;
                 while (_history.Count > 0 && _history.Peek().Timestamp < cutoff)
                 {
                     _history.Dequeue();
